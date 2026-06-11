@@ -3,6 +3,7 @@ import http from "http";
 import cors from "cors";
 import dotenv from "dotenv";
 import { Server } from "socket.io";
+import { registerRoomEvents } from "./socket/room.socket";
 
 dotenv.config();
 
@@ -25,6 +26,8 @@ const io = new Server(server, {
 
 io.on("connection", (socket) => {
   console.log(`Usuario conectado: ${socket.id}`);
+
+  registerRoomEvents(io, socket);
 
   socket.on("disconnect", () => {
     console.log(`Usuario desconectado: ${socket.id}`);
