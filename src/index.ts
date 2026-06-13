@@ -4,8 +4,16 @@ import cors from "cors";
 import dotenv from "dotenv";
 import { Server } from "socket.io";
 import { registerRoomEvents } from "./socket/room.socket";
+import { registerChatEvents } from "./socket/chat.socket";
+import { db } from "./config/firebase";
 
 dotenv.config();
+
+db.listCollections()
+  .then(() => console.log("✅ Firestore conectado"))
+  .catch((e: unknown) =>
+  console.error("❌ Error Firestore:", e)
+);
 
 const app = express();
 
@@ -28,6 +36,7 @@ io.on("connection", (socket) => {
   console.log(`Usuario conectado: ${socket.id}`);
 
   registerRoomEvents(io, socket);
+  registerChatEvents(io, socket);
 
   socket.on("disconnect", () => {
     console.log(`Usuario desconectado: ${socket.id}`);
