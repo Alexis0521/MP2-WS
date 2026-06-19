@@ -5,6 +5,7 @@ import dotenv from "dotenv";
 import { Server } from "socket.io";
 import { registerRoomEvents } from "./socket/room.socket";
 import { registerChatEvents } from "./socket/chat.socket";
+import { registerWebRTCEvents } from "./socket/webrtc.socket";
 import { db } from "./config/firebase";
 
 dotenv.config();
@@ -37,6 +38,7 @@ io.on("connection", (socket) => {
 
   registerRoomEvents(io, socket);
   registerChatEvents(io, socket);
+  registerWebRTCEvents(io, socket);
 
   socket.on("disconnect", () => {
     console.log(`Usuario desconectado: ${socket.id}`);
