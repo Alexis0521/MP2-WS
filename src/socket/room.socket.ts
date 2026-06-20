@@ -68,6 +68,15 @@ export const registerRoomEvents = (
     }
   );
 
+  socket.on(
+    "media-state-change",
+    ({ roomId, uid, micOn, camOn }: { roomId: string; uid: string; micOn: boolean; camOn: boolean }) => {
+      const participant = (socket.data as any).participant;
+      if (!participant || participant.uid !== uid) return;
+      socket.to(roomId).emit("user-media-state", { uid, micOn, camOn });
+    }
+  );
+
   socket.on("disconnect", () => {
 
     const participant =
