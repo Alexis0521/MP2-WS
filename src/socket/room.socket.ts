@@ -7,6 +7,8 @@ const roomParticipants = new Map<
     socketId: string;
     uid: string;
     displayName: string;
+    micOn: boolean;
+    camOn: boolean;
   }[]
 >();
 
@@ -23,10 +25,34 @@ export const registerRoomEvents = (
 
       socket.join(participant.roomId);
 
-      socket.emit( "existing-users", existingParticipants);
+      // Enviar peers existentes para iniciar P2P (con estado real de media)
+      socket.emit(
+        "introduction",
+        existingParticipants.map((p) => ({
+          socketId: p.socketId,
+          uid: p.uid,
+          displayName: p.displayName,
+          micOn: p.micOn,
+          camOn: p.camOn,
+        }))
+      );
 
-      existingParticipants.push({ socketId: socket.id, uid: participant.uid, displayName:
-        participant.displayName,
+      // Enviar existing-users con el estado real de los participantes existentes
+      socket.emit( "existing-users", existingParticipants.map((p) => ({
+        socketId: p.socketId,
+        uid: p.uid,
+        displayName: p.displayName,
+        micOn: p.micOn,
+        camOn: p.camOn,
+      })));
+
+      // Agregar al nuevo participante con el estado real enviado por el cliente
+      existingParticipants.push({
+        socketId: socket.id,
+        uid: participant.uid,
+        displayName: participant.displayName,
+        micOn: participant.micOn,
+        camOn: participant.camOn,
       });
 
     roomParticipants.set( participant.roomId, existingParticipants);
@@ -38,12 +64,27 @@ export const registerRoomEvents = (
         `${participant.displayName} joined room ${participant.roomId}`
       );
 
+      // Notificar a los demás con el estado real del nuevo peer
+      socket.to(participant.roomId).emit(
+        "newUserConnected",
+        {
+          socketId: socket.id,
+          uid: participant.uid,
+          displayName: participant.displayName,
+          micOn: participant.micOn,
+          camOn: participant.camOn,
+        }
+      );
+
+      // Mantener user-joined por compatibilidad con estado real
       socket.to(participant.roomId).emit(
         "user-joined",
         {
           uid: participant.uid,
           displayName:
             participant.displayName,
+          micOn: participant.micOn,
+          camOn: participant.camOn,
         }
       );
 
@@ -73,6 +114,15 @@ export const registerRoomEvents = (
     ({ roomId, uid, micOn, camOn }: { roomId: string; uid: string; micOn: boolean; camOn: boolean }) => {
       const participant = (socket.data as any).participant;
       if (!participant || participant.uid !== uid) return;
+
+      // Actualizar estado en el mapa de la sala
+      const list = roomParticipants.get(roomId) || [];
+      const idx = list.findIndex((p) => p.uid === uid);
+      if (idx !== -1) {
+        list[idx] = { ...list[idx], micOn, camOn };
+        roomParticipants.set(roomId, list);
+      }
+
       socket.to(roomId).emit("user-media-state", { uid, micOn, camOn });
     }
   );
@@ -83,7 +133,7 @@ export const registerRoomEvents = (
       (socket.data as any).participant;
 
     if (!participant) return;
-    
+
     const participants =
         roomParticipants.get(
           participant.roomId
@@ -99,6 +149,13 @@ export const registerRoomEvents = (
         updatedParticipants
       );
 
+    // Notificar desconexión P2P
+    socket.to(participant.roomId).emit(
+      "userDisconnected",
+      socket.id
+    );
+
+    // Mantener user-left por compatibilidad
     socket.to(participant.roomId).emit(
       "user-left",
       {

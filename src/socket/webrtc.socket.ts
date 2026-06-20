@@ -1,53 +1,22 @@
 import { Server, Socket } from "socket.io";
 
 export const registerWebRTCEvents = (
-  io: Server,
+  _io: Server,
   socket: Socket
 ) => {
 
+  // Patrón del profesor: relay de señalización P2P
   socket.on(
-  "offer",
-  ({ targetSocketId, offer }) => {
+    "signal",
+    (to: string, from: string, data: any) => {
+      socket.to(to).emit("signal", to, from, data);
+    }
+  );
 
-    socket.to(targetSocketId).emit(
-      "offer",
-      {
-        offer,
-        senderSocketId: socket.id,
-      }
-    );
-
-  }
-);
-
-  socket.on(
-  "answer",
-  ({ targetSocketId, answer }) => {
-
-    socket.to(targetSocketId).emit(
-      "answer",
-      {
-        answer,
-        senderSocketId: socket.id,
-      }
-    );
-
-  }
-);
-
-  socket.on(
-  "ice-candidate",
-  ({ targetSocketId, candidate }) => {
-
-    socket.to(targetSocketId).emit(
-      "ice-candidate",
-      {
-        candidate,
-        senderSocketId: socket.id,
-      }
-    );
-
-  }
-);
+  // Los eventos offer/answer/ice-candidate ya no se usan con simple-peer.
+  // Se mantienen comentados por si se necesitan en el futuro.
+  // socket.on("offer", ...);
+  // socket.on("answer", ...);
+  // socket.on("ice-candidate", ...);
 
 };
