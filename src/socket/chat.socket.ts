@@ -1,7 +1,6 @@
 import { Server, Socket } from "socket.io";
-import { ChatMessage } from "../types/message.types";
+import { ChatMessage, StoredMessage } from "../types/message.types";
 import { db } from "../config/firebase";
-import { QueryDocumentSnapshot } from "firebase-admin/firestore";
 
 export const registerChatEvents = (
   io: Server,
@@ -54,10 +53,10 @@ socket.on(
         .orderBy("timestamp", "asc")
         .get();
 
-      const rawMessages = snapshot.docs.map(
-        (doc) => ({
+      const rawMessages: StoredMessage[] = snapshot.docs.map(
+        (doc: any) => ({
           id: doc.id,
-          ...doc.data(),
+          ...(doc.data() as Omit<StoredMessage, "id">),
         })
       );
 
@@ -84,7 +83,7 @@ socket.on(
         }
       }
 
-      const messages = rawMessages.map((m) => ({
+      const messages = rawMessages.map((m: StoredMessage) => ({
         ...m,
         senderName: m.senderName || nameMap.get(m.senderId) || m.senderId.slice(0, 8),
       }));
