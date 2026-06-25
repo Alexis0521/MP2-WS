@@ -7,4 +7,6 @@ export interface RoomParticipant {
   roomId: string;
   uid: string;
   displayName: string;
+  micOn: boolean;
+  camOn: boolean;
 }
