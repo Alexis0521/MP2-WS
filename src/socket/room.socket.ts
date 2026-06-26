@@ -1,16 +1,18 @@
 import { Server, Socket } from "socket.io";
 import { RoomParticipant } from "../types/participant.types";
 
-const roomParticipants = new Map<
-  string,
-  {
-    socketId: string;
-    uid: string;
-    displayName: string;
-    micOn: boolean;
-    camOn: boolean;
-  }[]
->();
+interface ParticipantEntry {
+  socketId: string;
+  uid: string;
+  displayName: string;
+  micOn: boolean;
+  camOn: boolean;
+  screenSharing: boolean;
+}
+
+const roomParticipants = new Map<string, ParticipantEntry[]>();
+
+const activeScreenSharer = new Map<string, string | null>();
 
 export const registerRoomEvents = (
   io: Server,
@@ -34,6 +36,7 @@ export const registerRoomEvents = (
           displayName: p.displayName,
           micOn: p.micOn,
           camOn: p.camOn,
+          screenSharing: p.screenSharing,
         }))
       );
 
@@ -44,7 +47,12 @@ export const registerRoomEvents = (
         displayName: p.displayName,
         micOn: p.micOn,
         camOn: p.camOn,
+        screenSharing: p.screenSharing,
       })));
+
+      // Si el uid que se une es el compartidor activo, conservar su estado.
+      const incomingScreenSharing =
+        activeScreenSharer.get(participant.roomId) === participant.uid;
 
       // Agregar al nuevo participante con el estado real enviado por el cliente
       existingParticipants.push({
@@ -53,6 +61,7 @@ export const registerRoomEvents = (
         displayName: participant.displayName,
         micOn: participant.micOn,
         camOn: participant.camOn,
+        screenSharing: incomingScreenSharing,
       });
 
     roomParticipants.set( participant.roomId, existingParticipants);
@@ -73,6 +82,7 @@ export const registerRoomEvents = (
           displayName: participant.displayName,
           micOn: participant.micOn,
           camOn: participant.camOn,
+          screenSharing: incomingScreenSharing,
         }
       );
 
@@ -85,6 +95,7 @@ export const registerRoomEvents = (
             participant.displayName,
           micOn: participant.micOn,
           camOn: participant.camOn,
+          screenSharing: incomingScreenSharing,
         }
       );
 
@@ -127,16 +138,80 @@ export const registerRoomEvents = (
     }
   );
 
+  socket.on(
+    "screen-share-request",
+    ({ roomId, uid, action }: { roomId: string; uid: string; action: "start" | "stop" }) => {
+      const participant = (socket.data as any).participant as RoomParticipant | undefined;
+      if (!participant || participant.uid !== uid) return;
+      if (!roomId) return;
+
+      const currentSharer = activeScreenSharer.get(roomId) || null;
+
+      if (action === "start") {
+        if (currentSharer === uid) return;
+
+        // Transferir: si había alguien, emitir stop para ese uid
+        if (currentSharer && currentSharer !== uid) {
+          const list = roomParticipants.get(roomId) || [];
+          const prevIdx = list.findIndex((p) => p.uid === currentSharer);
+          if (prevIdx !== -1) {
+            list[prevIdx] = { ...list[prevIdx], screenSharing: false };
+            roomParticipants.set(roomId, list);
+          }
+          io.to(roomId).emit("user-screen-share-state", {
+            uid: currentSharer,
+            sharing: false,
+          });
+        }
+
+        // Activar al nuevo compartidor
+        const list = roomParticipants.get(roomId) || [];
+        const newIdx = list.findIndex((p) => p.uid === uid);
+        if (newIdx !== -1) {
+          list[newIdx] = { ...list[newIdx], screenSharing: true };
+          roomParticipants.set(roomId, list);
+        }
+        activeScreenSharer.set(roomId, uid);
+
+        io.to(roomId).emit("user-screen-share-state", {
+          uid,
+          sharing: true,
+        });
+        return;
+      }
+
+      if (action === "stop") {
+        if (currentSharer !== uid) return;
+
+        const list = roomParticipants.get(roomId) || [];
+        const idx = list.findIndex((p) => p.uid === uid);
+        if (idx !== -1) {
+          list[idx] = { ...list[idx], screenSharing: false };
+          roomParticipants.set(roomId, list);
+        }
+        activeScreenSharer.set(roomId, null);
+
+        io.to(roomId).emit("user-screen-share-state", {
+          uid,
+          sharing: false,
+        });
+        return;
+      }
+    }
+  );
+
   socket.on("disconnect", () => {
 
     const participant =
-      (socket.data as any).participant;
+      (socket.data as any).participant as RoomParticipant | undefined;
 
     if (!participant) return;
 
+    const roomId = participant.roomId;
+
     const participants =
         roomParticipants.get(
-          participant.roomId
+          roomId
         ) || [];
 
       const updatedParticipants =
@@ -145,18 +220,27 @@ export const registerRoomEvents = (
         );
 
       roomParticipants.set(
-        participant.roomId,
+        roomId,
         updatedParticipants
       );
 
+    // Si el que se desconecta era el compartidor activo, liberar y notificar
+    if (activeScreenSharer.get(roomId) === participant.uid) {
+      activeScreenSharer.set(roomId, null);
+      io.to(roomId).emit("user-screen-share-state", {
+        uid: participant.uid,
+        sharing: false,
+      });
+    }
+
     // Notificar desconexión P2P
-    socket.to(participant.roomId).emit(
+    socket.to(roomId).emit(
       "userDisconnected",
       socket.id
     );
 
     // Mantener user-left por compatibilidad
-    socket.to(participant.roomId).emit(
+    socket.to(roomId).emit(
       "user-left",
       {
         uid: participant.uid,
@@ -166,7 +250,7 @@ export const registerRoomEvents = (
     );
 
     console.log(
-      `${participant.displayName} left room ${participant.roomId}`
+      `${participant.displayName} left room ${roomId}`
     );
 
   });

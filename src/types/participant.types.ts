@@ -9,4 +9,5 @@ export interface RoomParticipant {
   displayName: string;
   micOn: boolean;
   camOn: boolean;
+  screenSharing: boolean;
 }
