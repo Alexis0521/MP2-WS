@@ -7,6 +7,8 @@ import { registerRoomEvents } from "./socket/room.socket";
 import { registerChatEvents } from "./socket/chat.socket";
 import { registerWebRTCEvents } from "./socket/webrtc.socket";
 import { db } from "./config/firebase";
+import { setupSwagger } from "./config/swagger";
+
 
 dotenv.config();
 
@@ -20,6 +22,8 @@ const app = express();
 
 app.use(cors());
 app.use(express.json());
+
+setupSwagger(app);
 
 app.get("/", (_, res) => {
   res.send("MP2 WebSocket Server funcionando");
